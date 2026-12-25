@@ -63,24 +63,16 @@ summary { padding: 12px 2px; font-weight: 600; cursor: pointer; }
 .card small.ok { font-weight: 600; }
 #splash { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 12px; background: #16213a; color: #fff; transition: opacity .4s; font-size: 1.3rem; }
-#splash img { border-radius: 28px; }
+#splash .emblem { border-radius: 28px; }
 #splash p { font-size: .95rem; color: #9fd4f2; margin: 0; }
 #splash.gone { opacity: 0; pointer-events: none; }
 label.file { display: inline-block; cursor: pointer; }
 label.file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-#splash .emblem { position: relative; line-height: 0; }
-#splash .emblem::before { content: ""; position: absolute; inset: -14px; border-radius: 42px; border: 3px solid transparent;
-  border-top-color: #9fd4f2; border-bottom-color: #a8813a; opacity: 0; transition: opacity .3s; }
-#splash.busy .emblem::before { opacity: 1; animation: orbit 1.4s linear infinite; }
-#splash.busy img { animation: stormlight 1.4s ease-in-out infinite; }
-@keyframes orbit { to { transform: rotate(360deg); } }
-@keyframes stormlight {
-  0%, 100% { transform: scale(1); box-shadow: 0 0 8px 0 #6ec8ff55; filter: brightness(1); }
-  50% { transform: scale(1.07); box-shadow: 0 0 42px 10px #6ec8ffaa; filter: brightness(1.25); }
-}
-/* Chi riduce le animazioni vede solo il bagliore, senza movimento. */
-@media (prefers-reduced-motion: reduce) {
-  #splash.busy .emblem::before { animation: none; }
-  #splash.busy img { animation-name: glow; }
-  @keyframes glow { 50% { box-shadow: 0 0 42px 10px #6ec8ffaa; } }
-}
+/* Durante il controllo i fulmini dell'icona si accendono, uno dopo l'altro. */
+.bolt { fill: none; stroke: #eaf8ff; stroke-width: 30; stroke-linejoin: round; stroke-linecap: round; opacity: 0; }
+#splash.busy .bolt { animation: strike 1.5s ease-out infinite; }
+#splash.busy .b2 { animation-delay: .35s; }
+#splash.busy .b3 { animation-delay: .7s; }
+@keyframes strike { 0% { opacity: 0; } 8% { opacity: 1; } 18% { opacity: .45; } 28% { opacity: 1; } 65%, 100% { opacity: 0; } }
+/* Chi riduce le animazioni vede i fulmini accesi e fermi. */
+@media (prefers-reduced-motion: reduce) { #splash.busy .bolt { animation: none; opacity: .8; } }

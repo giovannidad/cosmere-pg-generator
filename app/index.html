@@ -14,7 +14,24 @@
 </head>
 <body>
   <div id="splash">
-    <span class="emblem"><img src="icons/icon-192.png" alt="" width="128" height="128"></span>
+    <svg class="emblem" viewBox="0 0 2048 2048" width="128" height="128" aria-hidden="true">
+      <image href="icons/icon-512.png" width="2048" height="2048"/>
+      <!-- La maschera tiene i fulmini dietro la gemma. -->
+      <mask id="behind" maskUnits="userSpaceOnUse" x="0" y="0" width="2048" height="2048">
+        <rect width="2048" height="2048" fill="#fff"/>
+        <path d="M1024 230 L1420 700 L1330 1420 L1024 1810 L718 1420 L628 700 Z" fill="#000"/>
+      </mask>
+      <!-- Alone come filtro SVG: Safari ignora drop-shadow sulle forme. -->
+      <filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="2048" height="2048" color-interpolation-filters="sRGB">
+        <feDropShadow dx="0" dy="0" stdDeviation="28" flood-color="#bfe8ff"/>
+        <feDropShadow dx="0" dy="0" stdDeviation="70" flood-color="#4db8ff"/>
+      </filter>
+      <g mask="url(#behind)">
+        <path class="bolt b1" d="M230 170 L297 213 L403 334 L368 437 L444 494 L514 541 L542 650 L656 772 L604 817 L690 900" filter="url(#glow)"/>
+        <path class="bolt b2" d="M1830 260 L1722 337 L1773 456 L1670 492 L1575 598 L1633 641 L1559 715 L1419 814 L1440 904 L1360 1000" filter="url(#glow)"/>
+        <path class="bolt b3" d="M1700 1800 L1634 1757 L1552 1714 L1510 1644 L1485 1567 L1482 1534 L1415 1480 L1393 1407 L1300 1393 L1300 1330" filter="url(#glow)"/>
+      </g>
+    </svg>
     <strong>Schede Cosmere</strong>
     <p id="splash-status" role="status">Avvio…</p>
   </div>
