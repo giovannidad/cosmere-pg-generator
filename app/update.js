@@ -1,0 +1,47 @@
+// Schermata di avvio: cerca una nuova versione, la installa e ricarica l'app.
+const splash = () => document.getElementById('splash');
+const say = t => { document.getElementById('splash-status').textContent = t; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+function hide() {
+  splash().classList.add('gone');
+  setTimeout(() => splash().remove(), 500);
+}
+
+const activated = worker => new Promise(resolve => {
+  const check = () => {
+    if (worker.state === 'activated') resolve(true);
+    if (worker.state === 'redundant') resolve(false);
+  };
+  worker.addEventListener('statechange', check);
+  check();
+});
+
+async function update() {
+  if (!('serviceWorker' in navigator)) return;
+  // Alla prima visita non c'è nulla da aggiornare: si installa in sottofondo.
+  const installed = !!navigator.serviceWorker.controller;
+  const registration = navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+  if (!installed || !navigator.onLine) return;
+  const reg = await Promise.race([registration, wait(3000)]);
+  if (!reg) return;
+  say('Cerco aggiornamenti…');
+  await Promise.race([reg.update(), wait(5000)]);
+  const worker = reg.installing || reg.waiting;
+  if (!worker) return;
+  say('Installo la nuova versione…');
+  if (await Promise.race([activated(worker), wait(20000)])) {
+    say('Riavvio…');
+    location.reload();
+    await wait(10000); // la pagina si sta ricaricando: la schermata resta
+  }
+}
+
+export async function startUp() {
+  const shown = wait(900);
+  try {
+    await update();
+  } catch { /* rete assente o server irraggiungibile: si usa la versione salvata */ }
+  await shown;
+  hide();
+}

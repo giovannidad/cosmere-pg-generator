@@ -1,0 +1,377 @@
+import * as D from './data.js';
+import * as R from './rules.js';
+import * as T from './talents.js';
+import { startUp } from './update.js';
+import { buildSheet } from './pdf.js';
+
+const STORE = 'cosmere-character';
+const STEPS = ['Origini', 'Cammino', 'Attributi', 'Abilità', 'Talenti', 'Equipaggio', 'Storia', 'Scheda'];
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+let step = 0;
+let c = load();
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE));
+    if (saved) return R.normalize(R.migrate(saved));
+  } catch { /* dati corrotti: si riparte da zero */ }
+  return R.normalize(R.newCharacter());
+}
+const save = () => localStorage.setItem(STORE, JSON.stringify(c));
+
+// ---- Componenti ---------------------------------------------------------
+const field = (label, key, value, area = false) => `<label class="field"><span>${label}</span>${area
+  ? `<textarea data-text="${key}" rows="3">${esc(value)}</textarea>`
+  : `<input data-text="${key}" value="${esc(value)}" autocomplete="off">`}</label>`;
+
+const select = (label, key, value, options, empty = 'Scegli…') => `<label class="field"><span>${label}</span>
+  <select data-set="${key}">${empty ? `<option value="">${empty}</option>` : ''}${options.map(([v, t]) =>
+    `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+
+const card = (action, value, on, title, sub, desc, locked = '') => `<button type="button" class="card${on ? ' on' : ''}"
+  data-action="${action}" data-value="${value}" aria-pressed="${on}"${locked ? ' disabled' : ''}>
+  <strong>${title}</strong>${sub ? ` <em>${sub}</em>` : ''}${desc ? `<small>${desc}</small>` : ''}
+  ${locked ? `<small class="warn">Richiede ${locked}</small>` : ''}</button>`;
+
+const stepper = (label, kind, id, value, minus, plus, extra = '') => `<div class="row"><span>${label}</span>
+  <span class="stepper">
+    <button type="button" data-action="${kind}" data-value="${id}:-1" aria-label="Meno ${esc(label)}"${minus ? '' : ' disabled'}>−</button>
+    <b>${value}</b>
+    <button type="button" data-action="${kind}" data-value="${id}:1" aria-label="Più ${esc(label)}"${plus ? '' : ' disabled'}>+</button>
+  </span>${extra}</div>`;
+
+const expertiseOptions = () => [
+  ...D.UTILITY_EXP.map(e => [e, e]),
+  ...D.CULTURES.map(x => [x.name, `Cultura: ${x.name}`]),
+  ...D.WEAPONS.map(w => [w.name, `Arma: ${w.name}`]),
+  ["Attacchi senz'armi", "Arma: Attacchi senz'armi"], ['Armi improvvisate', 'Arma: Armi improvvisate'],
+  ...D.ARMORS.map(a => [a.name, `Armatura: ${a.name}`]),
+];
+
+// ---- Passi --------------------------------------------------------------
+const views = [
+  () => `
+    ${field('Nome del personaggio', 'name', c.name)}
+    ${field('Nome del giocatore', 'player', c.player)}
+    ${select('Livello', 'level', String(c.level), Array.from({ length: R.LIMITS.levelMax }, (_, i) => [String(i + 1), `Livello ${i + 1}`]), '')}
+    <h2>Stirpe</h2>
+    <div class="grid">${Object.entries(D.ANCESTRIES).map(([id, a]) => card('ancestry', id, c.ancestry === id, a.name, a.en, a.desc)).join('')}</div>
+    <h2>Culture <span class="count">${c.cultures.length}/2</span></h2>
+    ${c.ancestry === 'human' ? '<p class="hint">Gli umani possono scegliere Ascoltatori solo con il permesso del GM.</p>' : ''}
+    <div class="grid small">${D.CULTURES.map(x => card('culture', x.id, c.cultures.includes(x.id), x.name, '', '')).join('')}</div>
+    ${transfer(false)}`,
+
+  () => `<p class="hint">Il cammino iniziale dà un talento chiave e un grado gratuito nella sua abilità.</p>
+    <div class="grid">${Object.entries(D.PATHS).map(([id, p]) => card('path', id, c.path === id, p.name, p.en,
+      `Abilità: ${R.skillById[p.skill].name}. <br><b>${T.TALENTS[p.key].name}</b>: ${T.TALENTS[p.key].desc}`)).join('')}</div>`,
+
+  () => {
+    const left = R.LIMITS.attrPoints - R.spent(c.attrs);
+    const ups = R.attrUpCount(c) - R.spent(c.attrUps);
+    const d = R.derived(c);
+    return `<p class="hint">12 punti, massimo 3 per attributo. Consigliati per ${D.PATHS[c.path].name}:
+      ${D.PATHS[c.path].attrs.map(a => D.ATTRS.find(x => x[0] === a)[1]).join(', ')}.</p>
+      <h2>Punti rimasti <span class="count">${left}</span></h2>
+      ${D.ATTRS.map(([id, n]) => stepper(n, 'attr', id, c.attrs[id], c.attrs[id] > 0,
+        c.attrs[id] < R.LIMITS.attrMax && left > 0 && c.attrs[id] + (c.attrUps[id] || 0) < R.LIMITS.attrCap)).join('')}
+      ${R.attrUpCount(c) ? `<h2>Aumenti dai livelli <span class="count">${ups}</span></h2>
+        <p class="hint">Uno ai livelli 3, 6, 9, 12, 15 e 18; massimo 5 in totale.</p>
+        ${D.ATTRS.map(([id, n]) => stepper(n, 'attrUp', id, c.attrUps[id] || 0, (c.attrUps[id] || 0) > 0,
+          ups > 0 && c.attrs[id] + (c.attrUps[id] || 0) < R.LIMITS.attrCap, `<span class="mod">=${R.permAttrs(c)[id]}</span>`)).join('')}` : ''}
+      ${stats(d)}`;
+  },
+
+  () => {
+    const left = R.rankPool(c) - R.spent(c.ranks);
+    const d = R.derived(c);
+    const int = R.permAttrs(c).int;
+    return `<p class="hint">${R.rankPool(c)} gradi liberi oltre a quelli gratuiti; al livello ${c.level} massimo ${R.maxRank(c)} per abilità.
+      ${c.level >= 2 ? 'Le abilità dei Flussi compaiono qui dopo aver scelto il Primo Ideale e averlo pronunciato (passo Talenti).' : ''}</p>
+      <h2>Gradi rimasti <span class="count">${left}</span></h2>
+      ${R.skillList(c).map(id => {
+        const { name, attr } = R.skillById[id];
+        return stepper(`${name} <i>${D.ATTR_ABBR[attr]}</i>`, 'rank', id, R.baseRank(c, id),
+          (c.ranks[id] || 0) > 0, left > 0 && R.baseRank(c, id) < R.maxRank(c), `<span class="mod">+${d.skills[id]}</span>`);
+      }).join('')}
+      <h2>Competenze da Intelligenza <span class="count">${int}</span></h2>
+      ${int ? Array.from({ length: int }, (_, i) =>
+        select(`Competenza ${i + 1}`, `extraExp.${i}`, c.extraExp[i] || '', expertiseOptions())).join('')
+        : '<p class="hint">Con Intelligenza 0 hai solo le competenze culturali.</p>'}`;
+  },
+
+  () => talentView(),
+
+  () => {
+    const kit = R.kitById[c.kit];
+    const armors = R.ownedArmors(c);
+    const [n, faces] = kit.dice;
+    return `<div class="grid">${D.KITS.map(k => card('kit', k.id, c.kit === k.id, k.name, '', k.gear)).join('')}</div>
+      ${kit.weapons.map((opts, i) => select(`Arma ${i + 1}`, `kitWeapons.${i}`, c.kitWeapons[i], opts.map(id => [id, R.weaponById[id].name]), '')).join('')}
+      ${kit.exp ? select('Competenza del kit (cambiala solo se hai già Letteratura)', 'litExp', c.litExp,
+        expertiseOptions().filter(([v]) => v !== kit.exp), kit.exp) : ''}
+      ${n ? `<div class="row"><span>Marchi (${n}d${faces})</span><b>${c.marks ?? '—'}</b><button type="button" class="btn" data-action="roll">Tira</button></div>` : ''}
+      <h2>Acquisti <span class="count">${R.marksLeft(c)} mk</span></h2>
+      <label class="field"><span>Compra un'arma o un'armatura</span><select data-action="buy"><option value="">Scegli…</option>
+        ${[...D.WEAPONS, ...D.ARMORS].map(x => `<option value="${x.id}"${x.price > R.marksLeft(c) ? ' disabled' : ''}>${x.name} — ${x.price} mk</option>`).join('')}</select></label>
+      ${c.bought.map((id, i) => `<div class="row"><span>${(R.weaponById[id] || R.armorById[id]).name}</span>
+        <button type="button" class="btn ghost" data-action="unbuy" data-value="${i}">Rimuovi</button></div>`).join('')}
+      ${armors.length ? select('Armatura indossata', 'worn', c.worn, [...armors.map(a => [a.id, `${a.name} (deviazione ${a.deflect})`]), ['none', 'Nessuna']], '') : ''}
+      ${field('Altro equipaggiamento', 'extraGear', c.extraGear, true)}`;
+  },
+
+  () => `
+    ${suggest('Scopo', 'purpose', c.purpose, D.PURPOSES)}
+    ${suggest('Ostacolo', 'obstacle', c.obstacle, D.OBSTACLES)}
+    ${suggest('Obiettivo 1', 'goals.0', c.goals[0], D.GOALS)}
+    ${suggest('Obiettivo 2 (facoltativo)', 'goals.1', c.goals[1], D.GOALS)}
+    ${field('Aspetto', 'appearance', c.appearance, true)}
+    ${field('Connessioni', 'connections', c.connections, true)}
+    ${field('Note', 'notes', c.notes, true)}`,
+
+  () => {
+    const d = R.derived(c);
+    const w = R.warnings(c);
+    return `<h2>${esc(c.name) || 'Senza nome'}</h2>
+      <p>${D.ANCESTRIES[c.ancestry].name} · ${D.PATHS[c.path].name}${d.order ? ` · ${T.ORDERS[d.order][0]}` : ''} · Livello ${c.level}</p>
+      ${w.length ? `<ul class="warnings">${w.map(x => `<li>${x}</li>`).join('')}</ul>` : '<p class="ok">Personaggio completo.</p>'}
+      ${stats(d)}
+      <p><b>Talenti:</b> ${R.talents(c).map(t => t.name).join(', ')}</p>
+      <p><b>Competenze:</b> ${R.expertiseSources(c).map(esc).join(', ') || '—'}</p>
+      <h3>Tipo di scheda</h3>
+      <div class="grid">
+        ${card('sheet', 'epic', sheetStyle() === 'epic', 'Stile fantasy', '', 'Grafica originale, con colore e sigillo dell\'ordine o del cammino.')}
+        ${card('sheet', 'official', sheetStyle() === 'official', 'Scheda ufficiale', '', 'La scheda italiana vuota: la prima volta la selezioni dal tuo dispositivo.')}
+      </div>
+      <div class="actions"><button type="button" class="btn" data-action="pdf">Scarica PDF</button>
+      ${navigator.canShare ? '<button type="button" class="btn ghost" data-action="share">Condividi PDF</button>' : ''}</div>
+      <p id="status" role="status"></p>
+      ${transfer(true)}
+      <div id="template" hidden><p class="hint">Scegli il PDF della scheda ufficiale vuota (2 pagine). Resta salvato solo su questo dispositivo.</p>
+        <input type="file" accept="application/pdf" data-template></div>`;
+  },
+];
+
+const openGroups = new Set();
+
+const transfer = canExport => `<h3>Salva o carica un personaggio</h3>
+  <p class="hint">Il file resta sul tuo dispositivo: usalo come copia di riserva o per passare la scheda a un altro telefono.</p>
+  <div class="actions">${canExport ? '<button type="button" class="btn ghost" data-action="export">Esporta personaggio</button>' : ''}
+  <label class="btn ghost file">Importa personaggio<input type="file" accept=".json,application/json" data-import></label></div>
+  <p class="import-status warn" role="status"></p>`;
+
+function talentCard(id, state) {
+  const t = T.TALENTS[id];
+  const owned = state.have.has(id);
+  const invalid = state.unassigned.includes(id);
+  const why = owned || invalid ? '' : R.blocker(c, id, state);
+  const slot = state.filled.find(s => s.id === id);
+  const fixed = state.fixed.includes(id);
+  return `<button type="button" class="card${owned ? ' on' : ''}${invalid ? ' bad' : ''}" data-action="talent" data-value="${id}"
+    aria-pressed="${owned}"${fixed || why ? ' disabled' : ''}>
+    <strong>${t.name}</strong> <em>${t.en}</em>
+    <small>${t.desc}</small>
+    ${slot ? `<small class="ok">Livello ${slot.level}${slot.type === 'ancestry' ? ' · stirpe' : ''} — tocca per togliere</small>` : ''}
+    ${fixed ? '<small class="ok">Automatico</small>' : ''}
+    ${invalid ? '<small class="warn">Non più valido — tocca per togliere</small>' : ''}
+    ${why ? `<small class="warn">Richiede ${why}</small>` : ''}
+    ${t.gm ? `<small class="warn">${t.gm}: chiedi al GM</small>` : ''}</button>`;
+}
+
+function talentView() {
+  const state = R.assign(c);
+  const open = state.filled.filter(s => !s.id);
+  const order = R.orderOf(c);
+  const slots = R.erudSlots(c);
+  const have = R.talents(c);
+  const expTemp = expertiseOptions().filter(([v, t]) => t.startsWith('Cultura') || D.UTILITY_EXP.includes(v));
+  const chosen = [...state.fixed, ...state.filled.map(s => s.id).filter(Boolean), ...state.unassigned];
+  return `<h2>Talenti da scegliere <span class="count">${open.length}</span></h2>
+    ${open.length ? `<p class="hint">${open.map(s => `Liv. ${s.level}${s.type === 'ancestry' ? ' (stirpe)' : ''}`).join(' · ')}</p>` : ''}
+    <div class="chips">${chosen.map(id => `<button type="button" data-action="talent" data-value="${id}"${state.fixed.includes(id) ? ' disabled' : ''}
+      class="${state.unassigned.includes(id) ? 'bad' : 'picked'}">${T.TALENTS[id].name}${state.fixed.includes(id) ? '' : ' ✕'}</button>`).join('')}</div>
+    ${order ? select('Ideali pronunciati (obiettivi completati)', 'ideals', String(c.ideals),
+      [0, 1, 2, 3, 4].filter(n => n <= Math.max(1, R.maxIdeals({ ...c, ideals: 4 }))).map(n => [String(n), n ? `${n}` : 'Nessuno ancora']), '') : ''}
+    ${R.choices(c).map(x => select(`${x.talent.name}: competenza a scelta`, `talentChoices.${x.key}`, c.talentChoices[x.key] || '', R.choiceOptions(x.kind))).join('')}
+    ${slots.length ? `<h2>Erudizione</h2>${slots.map((list, i) => select(`Grado temporaneo ${i + 1}`, `erudSkills.${i}`, c.erudSkills[i] || '',
+      list.filter(s => R.baseRank(c, s) < R.LIMITS.rankCap).map(s => [s, R.skillById[s].name]))).join('')}
+      ${select('Competenza temporanea', 'erudExp', c.erudExp, expTemp)}
+      ${have.some(t => t.erudExpertise) ? select('Seconda competenza temporanea', 'erudExp2', c.erudExp2, expTemp) : ''}` : ''}
+    ${c.ancestry === 'singer' ? `<h2>Forma attuale</h2><div class="grid">${R.forms(c).map(id =>
+      card('form', id, c.form === id, D.FORMS[id].name, D.FORMS[id].en, D.FORMS[id].desc)).join('')}</div>
+      <label class="check"><input type="checkbox" data-check="applyForm"${c.applyForm ? ' checked' : ''}> Applica i bonus della forma ai valori della scheda</label>` : ''}
+    <h2>Alberi dei talenti</h2>
+    ${R.catalog(c).map(g => `<details data-group="${g.id}"${openGroups.has(g.id) ? ' open' : ''}><summary>${g.title}${g.own ? ' ★' : ''}</summary>
+      ${openGroups.has(g.id) ? g.sections.map(([name, ids]) => `<h3>${name}</h3><div class="grid">${ids.map(id => talentCard(id, state)).join('')}</div>`).join('') : ''}
+    </details>`).join('')}`;
+}
+
+const suggest = (label, key, value, list) => `${field(label, key, value)}
+  <div class="chips">${list.map(x => `<button type="button" data-action="fill" data-key="${key}" data-value="${esc(x)}">${x}</button>`).join('')}</div>`;
+
+const stats = d => `<dl class="stats">${[
+  ['Salute', d.health], ['Focus', d.focus], ['Deviazione', d.deflect], ...(d.investiture === null ? [] : [['Investitura', d.investiture]]),
+  ['Dif. fisica', d.def.phy], ['Dif. cognitiva', d.def.cog], ['Dif. spirituale', d.def.spi],
+  ['Movimento', d.movement], ['Recupero', d.recovery], ['Sensi', d.senses],
+].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+
+function render() {
+  R.normalize(c);
+  save();
+  $('#tabs').innerHTML = STEPS.map((s, i) => `<button type="button" data-action="step" data-value="${i}"${i === step ? ' aria-current="step"' : ''}>${i + 1}. ${s}</button>`).join('');
+  $('#main').innerHTML = `<h1>${STEPS[step]}</h1>${views[step]()}`;
+  $('#prev').disabled = step === 0;
+  $('#next').disabled = step === STEPS.length - 1;
+  $('#tabs [aria-current]').scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+
+function setPath(path, value) {
+  const keys = path.split('.');
+  const last = keys.pop();
+  keys.reduce((o, k) => o[k], c)[last] = ['level', 'ideals'].includes(path) ? Number(value) : value;
+}
+
+// ---- PDF ----------------------------------------------------------------
+const TEMPLATE_KEY = 'template-sheet';
+// Preferenza del dispositivo, non del personaggio.
+const sheetStyle = () => localStorage.getItem('cosmere-sheet') || 'epic';
+
+async function template() {
+  try {
+    const res = await fetch('sheet.pdf');
+    if (res.ok) return res.arrayBuffer();
+  } catch { /* offline senza copia in cache */ }
+  const stored = await (await caches.open('cosmere-user')).match(TEMPLATE_KEY);
+  return stored ? stored.arrayBuffer() : null;
+}
+
+async function exportPdf(share) {
+  const status = $('#status');
+  status.textContent = 'Preparo la scheda…';
+  try {
+    const official = sheetStyle() === 'official';
+    const bytes = official ? await template() : null;
+    if (official && !bytes) { status.textContent = ''; $('#template').hidden = false; return; }
+    const pdf = await buildSheet(bytes, c);
+    const name = `${fileName()}.pdf`;
+    const file = new File([pdf], name, { type: 'application/pdf' });
+    if (share && navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: name });
+    } else {
+      download(file);
+    }
+    status.textContent = 'Scheda pronta.';
+  } catch (e) {
+    status.textContent = e.name === 'AbortError' ? '' : `Errore: ${e.message}`;
+  }
+}
+
+// ---- Esporta / importa ---------------------------------------------------
+const fileName = () => (c.name || 'personaggio').replace(/[^\p{L}\p{N}]+/gu, '_');
+
+function download(file) {
+  const url = URL.createObjectURL(file);
+  Object.assign(document.createElement('a'), { href: url, download: file.name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+function exportCharacter() {
+  download(new File([JSON.stringify(R.exportData(c), null, 2)], `${fileName()}.cosmere.json`, { type: 'application/json' }));
+}
+
+async function importCharacter(input) {
+  const [file] = input.files;
+  input.value = '';
+  try {
+    if (file.size > 500000) throw new Error('File troppo grande.');
+    const loaded = R.importCharacter(JSON.parse(await file.text()));
+    if (c.name && !confirm(`Sostituire il personaggio attuale con ${loaded.name || 'quello importato'}?`)) return;
+    c = loaded;
+    openGroups.clear();
+    step = STEPS.length - 1;
+    render();
+  } catch (e) {
+    $('.import-status').textContent = e instanceof SyntaxError ? 'Il file non è leggibile.' : e.message;
+  }
+}
+
+// ---- Eventi -------------------------------------------------------------
+const actions = {
+  step: v => { step = +v; scrollTo(0, 0); },
+  ancestry: v => { c.ancestry = v; if (v === 'human') c.cultures = c.cultures.filter(x => x !== 'listener'); },
+  culture: v => {
+    c.cultures = c.cultures.includes(v) ? c.cultures.filter(x => x !== v) : [...c.cultures, v].slice(-2);
+  },
+  path: v => { c.path = v; },
+  attr: v => { const [id, n] = v.split(':'); c.attrs[id] += +n; },
+  rank: v => { const [id, n] = v.split(':'); c.ranks[id] = (c.ranks[id] || 0) + +n; if (!c.ranks[id]) delete c.ranks[id]; },
+  attrUp: v => { const [id, n] = v.split(':'); c.attrUps[id] = (c.attrUps[id] || 0) + +n; },
+  talent: v => {
+    if (c.picks.includes(v)) return R.removePick(c, v);
+    c.picks.push(v);
+    // Scegliendo il Primo Ideale lo si considera già pronunciato: si può cambiare dal menu.
+    if (T.TALENTS[v].order) c.ideals = 1;
+  },
+  form: v => { c.form = v; },
+  sheet: v => { localStorage.setItem('cosmere-sheet', v); },
+  kit: v => { if (c.kit !== v) Object.assign(c, { kit: v, kitWeapons: [], marks: null, bought: [], worn: '', connections: R.kitById[v].connection || '' }); },
+  roll: () => { c.marks = R.rollDice(...R.kitById[c.kit].dice); c.bought = []; },
+  unbuy: v => { c.bought.splice(+v, 1); },
+  fill: (v, el) => setPath(el.dataset.key, v),
+};
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('button[data-action]');
+  if (!el) return;
+  const { action, value } = el.dataset;
+  if (action === 'pdf' || action === 'share') return exportPdf(action === 'share');
+  if (action === 'export') return exportCharacter();
+  actions[action](value, el);
+  render();
+});
+
+// I talenti di un gruppo si disegnano solo quando è aperto.
+document.addEventListener('toggle', e => {
+  const id = e.target.dataset?.group;
+  if (!id || e.target.open === openGroups.has(id)) return;
+  openGroups[e.target.open ? 'add' : 'delete'](id);
+  render();
+}, true);
+
+document.addEventListener('input', e => {
+  if (e.target.dataset.text) { setPath(e.target.dataset.text, e.target.value); save(); }
+});
+
+document.addEventListener('change', async e => {
+  const el = e.target;
+  if ('import' in el.dataset) return el.files[0] && importCharacter(el);
+  if (el.dataset.set) setPath(el.dataset.set, el.value);
+  else if (el.dataset.check) c[el.dataset.check] = el.checked;
+  else if (el.dataset.action === 'buy' && el.value) c.bought.push(el.value);
+  else if ('template' in el.dataset && el.files[0]) {
+    await (await caches.open('cosmere-user')).put(TEMPLATE_KEY, new Response(el.files[0]));
+    return exportPdf(false);
+  } else return;
+  render();
+});
+
+$('#prev').addEventListener('click', () => { step--; scrollTo(0, 0); render(); });
+$('#next').addEventListener('click', () => { step++; scrollTo(0, 0); render(); });
+$('#random').addEventListener('click', () => {
+  if (c.name && !confirm('Sostituire il personaggio attuale con uno casuale?')) return;
+  c = R.randomCharacter(c);
+  openGroups.clear();
+  step = STEPS.length - 1;
+  render();
+});
+$('#reset').addEventListener('click', () => {
+  if (!confirm('Cancellare il personaggio attuale e ricominciare?')) return;
+  c = R.newCharacter();
+  openGroups.clear();
+  step = 0;
+  render();
+});
+
+render();
+startUp();
