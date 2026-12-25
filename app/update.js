@@ -26,7 +26,9 @@ async function update() {
   const reg = await Promise.race([registration, wait(3000)]);
   if (!reg) return;
   say('Cerco aggiornamenti…');
-  await Promise.race([reg.update(), wait(5000)]);
+  splash().classList.add('busy'); // l'icona si anima finché si controlla e si installa
+  // Durata minima: con una rete veloce l'animazione non si vedrebbe.
+  await Promise.all([Promise.race([reg.update(), wait(5000)]), wait(1600)]);
   const worker = reg.installing || reg.waiting;
   if (!worker) return;
   say('Installo la nuova versione…');
@@ -42,6 +44,7 @@ export async function startUp() {
   try {
     await update();
   } catch { /* rete assente o server irraggiungibile: si usa la versione salvata */ }
+  splash().classList.remove('busy');
   await shown;
   hide();
 }
