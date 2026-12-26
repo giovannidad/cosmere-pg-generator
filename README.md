@@ -48,3 +48,7 @@ per i dettagli serve il manuale. [pdf-lib](https://pdf-lib.js.org) è distribuit
 | `app/epic.js` | Grafica della scheda in stile fantasy |
 | `app/update.js`, `app/sw.js` | Avvio, aggiornamenti e uso offline |
 | `app/app.js` | Interfaccia |
+
+## Marchi
+
+Cosmere® e il relativo logo appartengono ai rispettivi titolari. Sono usati qui da un progetto amatoriale non ufficiale, senza alcuna affiliazione. La spada è un disegno originale.

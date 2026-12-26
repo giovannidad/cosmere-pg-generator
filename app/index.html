@@ -14,23 +14,20 @@
 </head>
 <body>
   <div id="splash">
-    <svg class="emblem" viewBox="0 0 2048 2048" width="128" height="128" aria-hidden="true">
-      <image href="icons/icon-512.png" width="2048" height="2048"/>
-      <!-- La maschera tiene i fulmini dietro la gemma. -->
-      <mask id="behind" maskUnits="userSpaceOnUse" x="0" y="0" width="2048" height="2048">
-        <rect width="2048" height="2048" fill="#fff"/>
-        <path d="M1024 230 L1420 700 L1330 1420 L1024 1810 L718 1420 L628 700 Z" fill="#000"/>
-      </mask>
+    <svg class="emblem" viewBox="0 0 2048 2048" width="176" height="176" aria-hidden="true">
+      <image href="icons/emblem.png" x="383" y="320" width="1282" height="1480"/>
       <!-- Alone come filtro SVG: Safari ignora drop-shadow sulle forme. -->
       <filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="2048" height="2048" color-interpolation-filters="sRGB">
-        <feDropShadow dx="0" dy="0" stdDeviation="28" flood-color="#bfe8ff"/>
-        <feDropShadow dx="0" dy="0" stdDeviation="70" flood-color="#4db8ff"/>
+        <feDropShadow dx="0" dy="0" stdDeviation="30" flood-color="#dff4ff"/>
+        <feDropShadow dx="0" dy="0" stdDeviation="80" flood-color="#4db8ff"/>
       </filter>
-      <g mask="url(#behind)">
-        <path class="bolt b1" d="M230 170 L297 213 L403 334 L368 437 L444 494 L514 541 L542 650 L656 772 L604 817 L690 900" filter="url(#glow)"/>
-        <path class="bolt b2" d="M1830 260 L1722 337 L1773 456 L1670 492 L1575 598 L1633 641 L1559 715 L1419 814 L1440 904 L1360 1000" filter="url(#glow)"/>
-        <path class="bolt b3" d="M1700 1800 L1634 1757 L1552 1714 L1510 1644 L1485 1567 L1482 1534 L1415 1480 L1393 1407 L1300 1393 L1300 1330" filter="url(#glow)"/>
-      </g>
+      <path class="sword-glow" d="M958 560 L972 860 L952 1010 L968 1600 L1024 1960 L1024 1960 L1080 1600 L1096 1010 L1076 860 L1090 560 Z M1024 430 L930 450 L800 420 L690 330 L730 470 L860 560 L970 570 L1024 620 L1024 620 L1078 570 L1188 560 L1318 470 L1358 330 L1248 420 L1118 450 L1024 430 Z M988 210 L1060 210 L1054 450 L994 450 Z M1024 70 L958 150 L1024 240 L1024 240 L1090 150 L1024 70 Z" filter="url(#glow)"/>
+      <path class="blade" d="M958 560 L972 860 L952 1010 L968 1600 L1024 1960 L1024 1960 L1080 1600 L1096 1010 L1076 860 L1090 560 Z"/>
+      <path class="blade-shade" d="M1024 560 L1024 1960 L1080 1600 L1096 1010 L1076 860 L1090 560 Z"/>
+      <path class="grip" d="M988 210 L1060 210 L1054 450 L994 450 Z"/>
+      <path class="gold" d="M1024 430 L930 450 L800 420 L690 330 L730 470 L860 560 L970 570 L1024 620 L1024 620 L1078 570 L1188 560 L1318 470 L1358 330 L1248 420 L1118 450 L1024 430 Z M1024 70 L958 150 L1024 240 L1024 240 L1090 150 L1024 70 Z"/>
+      <circle class="gem" cx="1024" cy="510" r="28"/>
+      <path class="shine" d="M958 560 L972 860 L952 1010 L968 1600 L1024 1960 L1024 1960 L1080 1600 L1096 1010 L1076 860 L1090 560 Z M1024 430 L930 450 L800 420 L690 330 L730 470 L860 560 L970 570 L1024 620 L1024 620 L1078 570 L1188 560 L1318 470 L1358 330 L1248 420 L1118 450 L1024 430 Z M988 210 L1060 210 L1054 450 L994 450 Z M1024 70 L958 150 L1024 240 L1024 240 L1090 150 L1024 70 Z"/>
     </svg>
     <strong>Schede Cosmere</strong>
     <p id="splash-status" role="status">Avvio…</p>
@@ -38,7 +35,7 @@
   </div>
   <header>
     <div class="bar">
-      <span class="title">Schede Cosmere</span>
+      <span class="title"><img src="icons/logo.png" alt="Cosmere, il gioco di ruolo"></span>
       <button type="button" id="random" class="btn">Casuale</button>
       <button type="button" id="reset" class="btn ghost">Nuovo</button>
       <button type="button" class="btn ghost" data-open="menu" aria-label="Menu" aria-haspopup="dialog">☰</button>

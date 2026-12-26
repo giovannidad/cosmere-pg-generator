@@ -12,7 +12,8 @@
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, sans-serif; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 header { position: sticky; top: 0; z-index: 1; background: var(--bar); color: #fff; padding-top: env(safe-area-inset-top); }
 .bar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; max-width: 760px; margin: auto; }
-.title { font-weight: 700; flex: 1; letter-spacing: .02em; }
+.title { flex: 1; min-width: 0; }
+.title img { display: block; height: 40px; max-width: 100%; object-fit: contain; object-position: left; }
 header .btn.ghost { color: #fff; border-color: #ffffff66; }
 header .btn:not(.ghost) { background: #cfe1fa; color: #16213a; border-color: #cfe1fa; }
 nav { display: flex; overflow-x: auto; gap: 4px; padding: 0 12px 8px; max-width: 760px; margin: auto; scrollbar-width: none; }
@@ -63,19 +64,30 @@ summary { padding: 12px 2px; font-weight: 600; cursor: pointer; }
 .card small.ok { font-weight: 600; }
 #splash { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 12px; background: #16213a; color: #fff; transition: opacity .4s; font-size: 1.3rem; }
-#splash .emblem { border-radius: 28px; }
 #splash p { font-size: .95rem; color: #9fd4f2; margin: 0; }
 #splash.gone { opacity: 0; pointer-events: none; }
 label.file { display: inline-block; cursor: pointer; }
 label.file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 /* Durante il controllo i fulmini dell'icona si accendono, uno dopo l'altro. */
-.bolt { fill: none; stroke: #eaf8ff; stroke-width: 30; stroke-linejoin: round; stroke-linecap: round; opacity: 0; }
-#splash.busy .bolt { animation: strike 1.5s ease-out infinite; }
-#splash.busy .b2 { animation-delay: .35s; }
-#splash.busy .b3 { animation-delay: .7s; }
-@keyframes strike { 0% { opacity: 0; } 8% { opacity: 1; } 18% { opacity: .45; } 28% { opacity: 1; } 65%, 100% { opacity: 0; } }
-/* Chi riduce le animazioni vede i fulmini accesi e fermi. */
-@media (prefers-reduced-motion: reduce) { #splash.busy .bolt { animation: none; opacity: .8; } }
+/* La spada davanti al logo: durante l'aggiornamento si illumina e tutto pulsa. */
+.blade { fill: #d6f0ff; stroke: #1e3c69; stroke-width: 14; stroke-linejoin: round; }
+.blade-shade { fill: #8cc4f0; }
+.grip { fill: #342842; }
+.gold { fill: #e0b864; stroke: #5a3e14; stroke-width: 12; stroke-linejoin: round; }
+.gem { fill: #96e6ff; }
+.sword-glow { fill: #bfe8ff; opacity: .25; }
+.shine { fill: #fff; opacity: 0; }
+#splash.busy .emblem { animation: pulse 1.4s ease-in-out infinite; }
+#splash.busy .sword-glow { animation: ignite 1.4s ease-in-out infinite; }
+#splash.busy .shine { animation: shine 1.4s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.09); } }
+@keyframes ignite { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+@keyframes shine { 0%, 100% { opacity: 0; } 50% { opacity: .65; } }
+/* Chi riduce le animazioni vede la spada accesa e ferma. */
+@media (prefers-reduced-motion: reduce) {
+  #splash.busy .emblem, #splash.busy .sword-glow, #splash.busy .shine { animation: none; }
+  #splash.busy .sword-glow { opacity: 1; }
+}
 .switch { display: inline-flex; border: 1px solid var(--accent); border-radius: 999px; overflow: hidden; margin-bottom: 8px; }
 .switch button { border: 0; background: transparent; color: var(--accent); font: inherit; padding: 6px 18px; cursor: pointer; }
 .switch button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
