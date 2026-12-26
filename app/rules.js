@@ -93,11 +93,12 @@ export function orderOf(c) {
   const id = c.picks.find(p => T.TALENTS[p]?.order);
   return id ? T.TALENTS[id].order : '';
 }
-export const activeSurges = c => (orderOf(c) && c.ideals >= 1 ? T.ORDERS[orderOf(c)][3] : []);
+const NONE = [];
+export const activeSurges = (c, order = orderOf(c)) => (order && c.ideals >= 1 ? T.ORDERS[order][3] : NONE);
 
-const freeRank = (c, s) => (D.PATHS[c.path].skill === s ? 1 : 0) + (activeSurges(c).includes(s) ? 1 : 0);
+const freeRank = (c, s, order) => (D.PATHS[c.path].skill === s ? 1 : 0) + (activeSurges(c, order).includes(s) ? 1 : 0);
 /** Gradi permanenti (gratuiti + assegnati), senza quelli temporanei. */
-export const baseRank = (c, s) => freeRank(c, s) + (c.ranks[s] || 0);
+export const baseRank = (c, s, order) => freeRank(c, s, order) + (c.ranks[s] || 0);
 export const skillList = c => [...D.SKILLS.map(s => s[0]), ...activeSurges(c)];
 
 // ---- Alberi dei talenti -------------------------------------------------
@@ -121,10 +122,10 @@ place(T.ENLIGHTENED_TREE, 'enlightened', 'truthwatcher', []);
 const isKey = id => !!T.TALENTS[id].key;
 const isHeroic = id => isKey(id) || (placements[id] || []).some(p => p.kind === 'heroic');
 
-function placeOk(c, p, have) {
+function placeOk(c, p, have, order) {
   if (p.kind === 'singer' && c.ancestry !== 'singer') return false;
-  if (p.kind === 'surge' && !T.ORDERS[orderOf(c)]?.[3].includes(p.key)) return false;
-  if ((p.kind === 'bond' || p.kind === 'enlightened') && orderOf(c) !== p.key) return false;
+  if (p.kind === 'surge' && !T.ORDERS[order]?.[3].includes(p.key)) return false;
+  if ((p.kind === 'bond' || p.kind === 'enlightened') && order !== p.key) return false;
   return p.parents.some(x => have.has(x));
 }
 
@@ -137,19 +138,22 @@ function idealsOf(have, order) {
   return n;
 }
 
-function missing(c, id, have, level) {
+// Con quick basta sapere se manca qualcosa: non si compongono i testi.
+function missing(c, id, have, level, order = orderOf(c), quick = false) {
   const t = T.TALENTS[id];
   const out = [];
-  if (t.order && orderOf(c) && orderOf(c) !== t.order) out.push('un solo ordine Radioso');
+  if (t.order && order && order !== t.order) out.push('un solo ordine Radioso');
   // I cantori lo ricevono gratis; nessun altro può prenderlo.
   if (id === 'changeform') out.push('stirpe dei cantori');
-  if (placements[id] && !placements[id].some(p => placeOk(c, p, have))) {
+  if (placements[id] && !placements[id].some(p => placeOk(c, p, have, order))) {
+    if (quick) return [id];
     const parents = [...new Set(placements[id].filter(p => p.kind !== 'singer' || c.ancestry === 'singer').flatMap(p => p.parents))];
     out.push(parents.map(x => T.TALENTS[x].name).slice(0, 3).join(' o ') || 'stirpe dei cantori');
   }
-  for (const [s, n] of Object.entries(t.req.ranks)) if (baseRank(c, s) < n) out.push(`${skillById[s].name} ${n}+`);
+  if (quick && out.length) return out;
+  for (const s in t.req.ranks) if (baseRank(c, s, order) < t.req.ranks[s]) out.push(`${skillById[s].name} ${t.req.ranks[s]}+`);
   if (t.req.lvl && level < t.req.lvl) out.push(`livello ${t.req.lvl}+`);
-  if (t.req.ideal && Math.min(c.ideals, idealsOf(have, orderOf(c))) < t.req.ideal) out.push(`${t.req.ideal}° Ideale pronunciato`);
+  if (t.req.ideal && Math.min(c.ideals, idealsOf(have, order)) < t.req.ideal) out.push(`${t.req.ideal}° Ideale pronunciato`);
   return out;
 }
 
@@ -170,15 +174,32 @@ export function slots(c) {
 }
 
 /** Distribuisce i talenti scelti sugli spazi disponibili, rispettando i prerequisiti livello per livello. */
+const assigned = new Map();
 export function assign(c, picks = c.picks) {
+  const key = `${c.level}|${c.path}|${c.ancestry}|${c.ideals}|${JSON.stringify(c.ranks)}|${c.picks}|${picks}`;
+  let result = assigned.get(key);
+  if (!result) {
+    if (assigned.size > 600) assigned.clear();
+    assigned.set(key, result = distribute(c, picks));
+  }
+  return result; // condiviso: chi lo riceve non lo modifica
+}
+
+function distribute(c, picks) {
   const work = picks === c.picks ? c : { ...c, picks };
   const fixed = [D.PATHS[c.path].key, ...(c.ancestry === 'singer' ? ['changeform'] : [])];
   const have = new Set(fixed);
   const left = picks.filter(id => T.TALENTS[id] && !have.has(id));
+  const order = orderOf(work);
   const filled = slots(c).map(slot => {
-    const ok = left.filter(id => slotAccepts(work, slot, id) && !missing(work, id, have, slot.level).length);
     // Gli spazi liberi lasciano agli spazi di stirpe i talenti che solo loro possono ospitare.
-    const id = (slot.type === 'any' && ok.find(x => !isHeroic(x))) || ok[0];
+    let id;
+    for (const x of left) {
+      if (id !== undefined && isHeroic(x)) continue;
+      if (!slotAccepts(work, slot, x) || missing(work, x, have, slot.level, order, true).length) continue;
+      if (slot.type !== 'any' || !isHeroic(x)) { id = x; break; }
+      id = x;
+    }
     if (id) { left.splice(left.indexOf(id), 1); have.add(id); }
     return { ...slot, id };
   });
@@ -455,6 +476,8 @@ function randomTalents(c) {
     if (!open.length) break;
     const options = pool
       .filter(id => !c.picks.includes(id) && !(T.TALENTS[id].order && T.TALENTS[id].order !== order))
+      // Prima il controllo economico: chi manca di un requisito non va nemmeno distribuito.
+      .filter(id => !missing({ ...c, picks: [...c.picks, id] }, id, state.have, c.level, undefined, true).length)
       .filter(id => !blocker(c, id, state))
       .map(id => [id, /^(second|third|fourth)_/.test(id) ? 40 : own.has(id) ? 5
         : (placements[id] || []).some(p => p.kind === 'surge' || p.kind === 'bond') ? 4 : isKey(id) ? 0.3 : 0.4]);

@@ -3,7 +3,6 @@ import * as R from './rules.js';
 import * as T from './talents.js';
 import { NODE, layout } from './graph.js';
 import { startUp } from './update.js';
-import { buildSheet } from './pdf.js';
 
 const STORE = 'cosmere-character';
 const STEPS = ['Origini', 'Cammino', 'Attributi', 'Abilità', 'Talenti', 'Equipaggiamento', 'Storia', 'Scheda'];
@@ -39,8 +38,7 @@ const openEntry = () => library().find(e => e.id === localStorage.getItem(CURREN
 const unlink = () => { localStorage.removeItem(CURRENT); notice = ''; };
 // Forma canonica, per capire se ci sono modifiche non ancora salvate.
 const canon = x => JSON.stringify(R.importCharacter(R.exportData(x)));
-function isSaved() {
-  const e = openEntry();
+function isSaved(e = openEntry()) {
   try { return !!e && canon(e.character) === canon(c); } catch { return false; }
 }
 
@@ -77,10 +75,13 @@ function deleteFromLibrary(id) {
   if (localStorage.getItem(CURRENT) === id) unlink();
 }
 
-const saveButtons = () => `<div class="actions">
-  <button type="button" class="btn" data-action="libSave">${openEntry() ? 'Salva le modifiche' : 'Salva la scheda'}</button>
-  ${openEntry() ? '<button type="button" class="btn ghost" data-action="libCopy">Salva come copia</button>' : ''}</div>
-  <p class="ok" role="status">${notice || (isSaved() ? 'Questa scheda è salvata.' : '')}</p>`;
+function saveButtons() {
+  const entry = openEntry();
+  return `<div class="actions">
+  <button type="button" class="btn" data-action="libSave">${entry ? 'Salva le modifiche' : 'Salva la scheda'}</button>
+  ${entry ? '<button type="button" class="btn ghost" data-action="libCopy">Salva come copia</button>' : ''}</div>
+  <p class="ok" role="status">${notice || (isSaved(entry) ? 'Questa scheda è salvata.' : '')}</p>`;
+}
 
 function renderLibrary() {
   const current = localStorage.getItem(CURRENT);
@@ -257,12 +258,12 @@ const views = [
         ${card('sheet', 'epic', sheetStyle() === 'epic', 'Stile fantasy', '', 'Grafica originale, con colore e sigillo dell\'ordine o del cammino.')}
         ${card('sheet', 'official', sheetStyle() === 'official', 'Scheda ufficiale', '', 'La scheda italiana vuota: la prima volta la selezioni dal tuo dispositivo.')}
       </div>
-      <div class="actions"><button type="button" class="btn" data-action="pdf">Scarica PDF</button>
-      ${navigator.canShare ? '<button type="button" class="btn ghost" data-action="share">Condividi PDF</button>' : ''}</div>
+      <div class="actions"><button type="button" class="btn" data-action="pdf">Salva il PDF</button></div>
       <p id="status" role="status"></p>
-      ${transfer(true)}
+      <div id="ready" class="actions"></div>
       <div id="template" hidden><p class="hint">Scegli il PDF della scheda ufficiale vuota (2 pagine). Resta salvato solo su questo dispositivo.</p>
-        <input type="file" accept="application/pdf" data-template></div>`;
+        <input type="file" accept="application/pdf" data-template></div>
+      ${transfer(true)}`;
   },
 ];
 
@@ -385,7 +386,8 @@ function render() {
   for (const el of document.querySelectorAll('.tree')) el.scrollLeft = scrolled.get(el.dataset.tree) || 0;
   $('#prev').disabled = step === 0;
   $('#next').disabled = step === STEPS.length - 1;
-  renderLibrary();
+  if ($('#library').open) renderLibrary();
+  if (step === STEPS.length - 1) loadPdf().catch(() => {}); // pronto prima del tocco
   $('#tabs [aria-current]').scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 
@@ -409,24 +411,87 @@ async function template() {
   return stored ? stored.arrayBuffer() : null;
 }
 
-async function exportPdf(share) {
+// pdf-lib (500 kB) si carica solo quando serve, non all'avvio.
+let pdfModule;
+function loadPdf() {
+  pdfModule ||= new Promise((resolve, reject) => {
+    const s = Object.assign(document.createElement('script'), { src: 'vendor/pdf-lib.min.js', onload: resolve, onerror: () => reject(new Error('Libreria PDF non disponibile.')) });
+    document.head.append(s);
+  }).then(() => import('./pdf.js')).catch(e => { pdfModule = null; throw e; });
+  return pdfModule;
+}
+
+// La scelta di dove salvare: finestra "Salva con nome" dove c'è, altrimenti il foglio di
+// condivisione del telefono ("Salva su File"). Gli altri browser scaricano e basta.
+let pdfFile = null;
+const canShareFile = file => matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [file] });
+
+async function askDestination(name) {
+  if (!window.showSaveFilePicker) return null;
+  try {
+    return await showSaveFilePicker({ suggestedName: name, types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }] });
+  } catch (e) {
+    if (e.name === 'AbortError') throw e;
+    return null; // senza un tocco recente la finestra non si apre: si usa il pulsante
+  }
+}
+
+async function exportPdf() {
   const status = $('#status');
+  const button = $('[data-action="pdf"]');
+  $('#ready').innerHTML = '';
   status.textContent = 'Preparo la scheda…';
+  button.disabled = true;
   try {
     const official = sheetStyle() === 'official';
     const bytes = official ? await template() : null;
-    if (official && !bytes) { status.textContent = ''; $('#template').hidden = false; return; }
-    const pdf = await buildSheet(bytes, c);
-    const name = `${fileName()}.pdf`;
-    const file = new File([pdf], name, { type: 'application/pdf' });
-    if (share && navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: name });
-    } else {
-      download(file);
+    if (official && !bytes) {
+      status.textContent = 'Manca la scheda ufficiale vuota: selezionala qui sotto.';
+      $('#template').hidden = false;
+      $('#template').scrollIntoView({ block: 'center' });
+      return;
     }
-    status.textContent = 'Scheda pronta.';
+    const name = `${fileName()}.pdf`;
+    const handle = await askDestination(name); // prima di comporre il PDF, finché il tocco è valido
+    const { buildSheet } = await loadPdf();
+    pdfFile = new File([await buildSheet(bytes, c)], name, { type: 'application/pdf' });
+    if (handle) {
+      const out = await handle.createWritable();
+      await out.write(pdfFile);
+      await out.close();
+      status.textContent = 'Scheda salvata.';
+    } else {
+      await deliverPdf();
+    }
   } catch (e) {
     status.textContent = e.name === 'AbortError' ? '' : `Errore: ${e.message}`;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// Con un tocco appena dato il foglio si apre subito; altrimenti resta il pulsante.
+async function deliverPdf() {
+  const status = $('#status');
+  if (!canShareFile(pdfFile)) {
+    download(pdfFile);
+    status.textContent = 'Scheda scaricata.';
+    return;
+  }
+  $('#ready').innerHTML = '<button type="button" class="btn" data-action="sharePdf">Scegli dove salvare</button>';
+  await sharePdf();
+}
+
+async function sharePdf() {
+  const status = $('#status');
+  try {
+    await navigator.share({ files: [pdfFile], title: pdfFile.name });
+    $('#ready').innerHTML = '';
+    status.textContent = 'Scheda pronta.';
+  } catch (e) {
+    status.textContent = ['AbortError', 'NotAllowedError'].includes(e.name)
+      ? 'Scheda pronta: tocca «Scegli dove salvare».' : `Salvataggio non riuscito: ${e.message}`;
+    $('#ready').scrollIntoView({ block: 'nearest' });
   }
 }
 
@@ -435,7 +500,10 @@ const fileName = () => (c.name || 'personaggio').replace(/[^\p{L}\p{N}]+/gu, '_'
 
 function download(file) {
   const url = URL.createObjectURL(file);
-  Object.assign(document.createElement('a'), { href: url, download: file.name }).click();
+  const a = Object.assign(document.createElement('a'), { href: url, download: file.name });
+  document.body.append(a);
+  a.click();
+  a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
@@ -505,7 +573,8 @@ document.addEventListener('click', e => {
   const el = e.target.closest('button[data-action]');
   if (!el) return;
   const { action, value } = el.dataset;
-  if (action === 'pdf' || action === 'share') return exportPdf(action === 'share');
+  if (action === 'pdf') return exportPdf();
+  if (action === 'sharePdf') return sharePdf();
   if (action === 'export') return exportCharacter();
   // Aprendo un nodo può chiudersi un riquadro più in alto: il nodo deve restare sotto il dito.
   const top = action === 'node' ? el.getBoundingClientRect().top : null;
@@ -539,7 +608,7 @@ document.addEventListener('change', async e => {
   else if (el.dataset.action === 'buy' && el.value) c.bought.push(el.value);
   else if ('template' in el.dataset && el.files[0]) {
     await (await caches.open('cosmere-user')).put(TEMPLATE_KEY, new Response(el.files[0]));
-    return exportPdf(false);
+    return exportPdf();
   } else return;
   render();
 });
