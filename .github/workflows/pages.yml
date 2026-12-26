@@ -22,8 +22,12 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # serve la storia per numerare la versione
       # Ogni pubblicazione ha una versione diversa: le app installate si aggiornano da sole.
-      - run: sed -i "s/const VERSION = 'dev'/const VERSION = '${GITHUB_SHA::12}'/" app/sw.js
+      - run: |
+          VERSION="1.$(git rev-list --count HEAD)"
+          sed -i "s/const VERSION = 'dev'/const VERSION = '$VERSION'/" app/sw.js app/version.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: app

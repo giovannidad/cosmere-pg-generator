@@ -214,29 +214,32 @@ export function talents(c) {
 export const hasTalent = (c, id) => talents(c).some(t => t.id === id);
 export const maxIdeals = c => idealsOf(assign(c).have, orderOf(c));
 
-/** Gruppi di talenti mostrati nell'interfaccia. */
+/** Gruppi di talenti mostrati nell'interfaccia; ogni sezione è un albero con la sua radice. */
 export function catalog(c) {
+  const section = (name, tree, root) => ({ name, tree, root, ids: tree.map(x => x[0]) });
+  const loose = ids => ids.map(id => [id, []]);
   const groups = Object.entries(T.HEROIC_TREES).map(([path, trees]) => {
     const key = D.PATHS[path].key;
     return {
       id: path, title: D.PATHS[path].name, own: path === c.path,
-      sections: [...(path === c.path ? [] : [['Talento chiave', [key]]]), ...Object.entries(trees).map(([n, tr]) => [n, tr.map(x => x[0])])],
+      sections: Object.entries(trees).map(([n, tr]) => section(n, tr, key)),
+      key: path === c.path ? '' : key,
     };
   }).sort((a, b) => b.own - a.own);
-  if (c.ancestry === 'singer') groups.splice(1, 0, { id: 'singer', title: 'Cantori', sections: [['Forme', T.SINGER_TREE.map(x => x[0])]] });
+  if (c.ancestry === 'singer') groups.splice(1, 0, { id: 'singer', title: 'Cantori', sections: [section('Forme', T.SINGER_TREE, 'changeform')] });
   if (c.level >= 2) {
     const order = orderOf(c);
     if (!order) {
-      groups.push({ id: 'radiant', title: 'Cavalieri Radiosi', sections: [['Primo Ideale', Object.keys(T.ORDERS).map(o => `first_${o}`)]] });
+      groups.push({ id: 'radiant', title: 'Cavalieri Radiosi', sections: [section('Primo Ideale', loose(Object.keys(T.ORDERS).map(o => `first_${o}`)))] });
     } else {
       const [name, , spren, surges] = T.ORDERS[order];
+      const first = `first_${order}`;
       groups.splice(1, 0, {
         id: 'radiant', title: name, own: true,
         sections: [
-          ['Primo Ideale', [`first_${order}`]],
-          [`Legame: ${spren}`, T.BOND_TREES[order].map(x => x[0])],
-          ...surges.map(s => [T.SURGES[s][0], T.SURGE_TREES[s].map(x => x[0])]),
-          ...(order === 'truthwatcher' ? [['Illuminati', ['futuresight', ...T.ENLIGHTENED_TREE.map(x => x[0])]]] : []),
+          section(`Legame: ${spren}`, T.BOND_TREES[order], first),
+          ...surges.map(s => section(T.SURGES[s][0], T.SURGE_TREES[s], first)),
+          ...(order === 'truthwatcher' ? [section('Illuminati', [['futuresight', []], ...T.ENLIGHTENED_TREE], first)] : []),
         ],
       });
     }

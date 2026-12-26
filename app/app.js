@@ -1,6 +1,7 @@
 import * as D from './data.js';
 import * as R from './rules.js';
 import * as T from './talents.js';
+import { NODE, layout } from './graph.js';
 import { startUp } from './update.js';
 import { buildSheet } from './pdf.js';
 
@@ -154,6 +155,37 @@ const views = [
 ];
 
 const openGroups = new Set();
+let selected = ''; // nodo aperto nella vista grafica: "gruppo/albero/talento"
+// Preferenza del dispositivo, non del personaggio.
+const treeView = () => localStorage.getItem('cosmere-tree-view') || 'list';
+
+function treeGraph(groupId, section, index, state) {
+  const { nodes, edges, width, height } = layout(section.tree, section.root);
+  const key = `${groupId}/${index}`;
+  const status = id => (state.have.has(id) ? 'on' : state.unassigned.includes(id) ? 'bad' : R.blocker(c, id, state) ? 'locked' : 'free');
+  const names = { on: 'preso', bad: 'non più valido', locked: 'bloccato', free: 'disponibile' };
+  const open = selected.startsWith(`${key}/`) ? selected.split('/')[2] : '';
+  return `<div class="tree" data-tree="${key}"><div class="canvas" style="width:${width}px;height:${height}px">
+    <svg width="${width}" height="${height}" aria-hidden="true">${edges.map(e =>
+      `<path d="${e.d}"${state.have.has(e.from) && state.have.has(e.to) ? ' class="on"' : ''}/>`).join('')}</svg>
+    ${nodes.map(n => {
+      const s = status(n.id);
+      return `<button type="button" class="node ${s}${n.id === open ? ' open' : ''}" data-action="node" data-value="${key}/${n.id}"
+        style="left:${n.x}px;top:${n.y}px;width:${NODE.w}px;height:${NODE.h}px" aria-label="${T.TALENTS[n.id].name}, ${names[s]}">
+        <span>${T.TALENTS[n.id].name.replace(/ \(.*\)$/, '')}</span></button>`;
+    }).join('')}</div></div>
+    ${nodes.some(n => n.id === open) ? talentCard(open, state) : ''}`;
+}
+
+const viewSwitch = () => `<div class="switch" role="group" aria-label="Come vedere gli alberi">${[['list', 'Elenco'], ['graph', 'Grafico']].map(([id, label]) =>
+  `<button type="button" data-action="treeView" data-value="${id}" aria-pressed="${treeView() === id}">${label}</button>`).join('')}</div>`;
+
+function groupBody(g, state) {
+  const graph = treeView() === 'graph';
+  const list = ids => `<div class="grid">${ids.map(id => talentCard(id, state)).join('')}</div>`;
+  const key = !graph && g.key ? `<h3>Talento chiave</h3>${list([g.key])}` : '';
+  return key + g.sections.map((s, i) => `<h3>${s.name}</h3>${graph ? treeGraph(g.id, s, i, state) : list(s.ids)}`).join('');
+}
 
 const transfer = canExport => `<h3>Salva o carica un personaggio</h3>
   <p class="hint">Il file resta sul tuo dispositivo: usalo come copia di riserva o per passare la scheda a un altro telefono.</p>
@@ -202,8 +234,10 @@ function talentView() {
       card('form', id, c.form === id, D.FORMS[id].name, D.FORMS[id].en, D.FORMS[id].desc)).join('')}</div>
       <label class="check"><input type="checkbox" data-check="applyForm"${c.applyForm ? ' checked' : ''}> Applica i bonus della forma ai valori della scheda</label>` : ''}
     <h2>Alberi dei talenti</h2>
+    ${viewSwitch()}
+    ${treeView() === 'graph' ? '<p class="hint legend"><i class="on"></i> preso <i class="free"></i> disponibile <i class="locked"></i> bloccato. Tocca un nodo per i dettagli.</p>' : ''}
     ${R.catalog(c).map(g => `<details data-group="${g.id}"${openGroups.has(g.id) ? ' open' : ''}><summary>${g.title}${g.own ? ' ★' : ''}</summary>
-      ${openGroups.has(g.id) ? g.sections.map(([name, ids]) => `<h3>${name}</h3><div class="grid">${ids.map(id => talentCard(id, state)).join('')}</div>`).join('') : ''}
+      ${openGroups.has(g.id) ? groupBody(g, state) : ''}
     </details>`).join('')}`;
 }
 
@@ -220,7 +254,10 @@ function render() {
   R.normalize(c);
   save();
   $('#tabs').innerHTML = STEPS.map((s, i) => `<button type="button" data-action="step" data-value="${i}"${i === step ? ' aria-current="step"' : ''}>${i + 1}. ${s}</button>`).join('');
+  // Lo scorrimento orizzontale degli alberi sopravvive al ridisegno.
+  const scrolled = new Map([...document.querySelectorAll('.tree')].map(el => [el.dataset.tree, el.scrollLeft]));
   $('#main').innerHTML = `<h1>${STEPS[step]}</h1>${views[step]()}`;
+  for (const el of document.querySelectorAll('.tree')) el.scrollLeft = scrolled.get(el.dataset.tree) || 0;
   $('#prev').disabled = step === 0;
   $('#next').disabled = step === STEPS.length - 1;
   $('#tabs [aria-current]').scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -315,6 +352,8 @@ const actions = {
   },
   form: v => { c.form = v; },
   sheet: v => { localStorage.setItem('cosmere-sheet', v); },
+  treeView: v => { localStorage.setItem('cosmere-tree-view', v); },
+  node: v => { selected = selected === v ? '' : v; },
   kit: v => { if (c.kit !== v) Object.assign(c, { kit: v, kitWeapons: [], marks: null, bought: [], worn: '', connections: R.kitById[v].connection || '' }); },
   roll: () => { c.marks = R.rollDice(...R.kitById[c.kit].dice); c.bought = []; },
   unbuy: v => { c.bought.splice(+v, 1); },
@@ -355,6 +394,18 @@ document.addEventListener('change', async e => {
   } else return;
   render();
 });
+
+// Menu e guida.
+for (const el of document.querySelectorAll('[data-open]')) {
+  el.addEventListener('click', () => {
+    el.closest('dialog')?.close();
+    const dialog = document.getElementById(el.dataset.open);
+    dialog.showModal();
+    dialog.scrollTop = 0;
+  });
+}
+// Un tocco fuori dalla finestra la chiude.
+for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', e => { if (e.target === d) d.close(); });
 
 $('#prev').addEventListener('click', () => { step--; scrollTo(0, 0); render(); });
 $('#next').addEventListener('click', () => { step++; scrollTo(0, 0); render(); });

@@ -10,6 +10,8 @@ Cosmere, Roshar e i relativi nomi appartengono ai rispettivi titolari.
 ## Cosa fa
 
 - Creazione guidata o casuale, con talenti e prerequisiti controllati.
+- Alberi dei talenti in elenco oppure in vista grafica.
+- Guida e numero di versione nel menu ☰.
 - Due schede PDF: in stile fantasy (grafica originale) oppure quella ufficiale, che selezioni dal tuo dispositivo.
 - Esportazione e importazione dei personaggi (`.cosmere.json`).
 - Funziona offline; all'avvio cerca aggiornamenti, li installa e si ricarica.
@@ -41,6 +43,8 @@ per i dettagli serve il manuale. [pdf-lib](https://pdf-lib.js.org) è distribuit
 | `app/talents.js` | Talenti, alberi, ordini Radiosi e Flussi |
 | `app/rules.js` | Creazione, avanzamento, prerequisiti, valori derivati, personaggio casuale |
 | `app/pdf.js` | Posizione dei campi sulla scheda |
+| `app/graph.js` | Disposizione degli alberi nella vista grafica |
+| `app/version.js` | Numero di versione, assegnato alla pubblicazione (`1.<numero di commit>`) |
 | `app/epic.js` | Grafica della scheda in stile fantasy |
 | `app/update.js`, `app/sw.js` | Avvio, aggiornamenti e uso offline |
 | `app/app.js` | Interfaccia |

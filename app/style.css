@@ -76,3 +76,32 @@ label.file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 @keyframes strike { 0% { opacity: 0; } 8% { opacity: 1; } 18% { opacity: .45; } 28% { opacity: 1; } 65%, 100% { opacity: 0; } }
 /* Chi riduce le animazioni vede i fulmini accesi e fermi. */
 @media (prefers-reduced-motion: reduce) { #splash.busy .bolt { animation: none; opacity: .8; } }
+.switch { display: inline-flex; border: 1px solid var(--accent); border-radius: 999px; overflow: hidden; margin-bottom: 8px; }
+.switch button { border: 0; background: transparent; color: var(--accent); font: inherit; padding: 6px 18px; cursor: pointer; }
+.switch button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.tree { overflow-x: auto; padding: 4px 0 8px; }
+.canvas { position: relative; margin: 0 auto; }
+.canvas svg { position: absolute; inset: 0; }
+.canvas path { fill: none; stroke: var(--line); stroke-width: 2; }
+.canvas path.on { stroke: var(--accent); stroke-width: 3; }
+.node { position: absolute; display: flex; align-items: center; justify-content: center; padding: 2px 3px; border-radius: 10px;
+  border: 2px solid var(--accent); background: var(--panel); color: var(--ink); font: 11px/1.15 system-ui, sans-serif; text-align: center;
+  overflow: hidden; overflow-wrap: anywhere; hyphens: auto; cursor: pointer; }
+.node.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.node.locked { border: 2px dashed var(--line); color: var(--muted); }
+.node.bad { border-color: var(--warn); color: var(--warn); }
+.node.open { box-shadow: 0 0 0 3px #e0a93a; }
+.tree + .card { width: 100%; margin-bottom: 8px; }
+.legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-left: 8px; border: 2px solid var(--accent); }
+.legend i.on { background: var(--accent); margin-left: 0; }
+.legend i.locked { border: 2px dashed var(--muted); }
+#splash small { position: absolute; bottom: calc(24px + env(safe-area-inset-bottom)); font-size: .8rem; color: #ffffff99; }
+dialog { width: min(560px, calc(100% - 24px)); max-height: 85vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--bg); color: var(--ink); padding: 0 16px 16px; }
+dialog::backdrop { background: #0009; }
+dialog .close { position: sticky; top: 8px; float: right; margin-top: 8px; width: 36px; height: 36px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+dialog .card { display: block; width: 100%; margin: 8px 0; text-decoration: none; color: var(--ink); }
+.bar [data-open] { padding-inline: 12px; }
+.bar .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.bar .btn { padding-inline: 10px; }

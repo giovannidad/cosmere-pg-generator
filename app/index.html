@@ -34,12 +34,14 @@
     </svg>
     <strong>Schede Cosmere</strong>
     <p id="splash-status" role="status">Avvio…</p>
+    <small id="splash-version"></small>
   </div>
   <header>
     <div class="bar">
       <span class="title">Schede Cosmere</span>
       <button type="button" id="random" class="btn">Casuale</button>
       <button type="button" id="reset" class="btn ghost">Nuovo</button>
+      <button type="button" class="btn ghost" data-open="menu" aria-label="Menu" aria-haspopup="dialog">☰</button>
     </div>
     <nav id="tabs" aria-label="Passi di creazione"></nav>
   </header>
@@ -48,6 +50,41 @@
     <button type="button" id="prev" class="btn ghost">Indietro</button>
     <button type="button" id="next" class="btn">Avanti</button>
   </footer>
+  <dialog id="menu" aria-label="Menu">
+    <form method="dialog"><button class="close" aria-label="Chiudi">✕</button></form>
+    <h2>Menu</h2>
+    <button type="button" class="card" data-open="guide"><strong>Guida</strong><small>Come si usa l'app.</small></button>
+    <a class="card" href="https://github.com/giovannidad/cosmere-pg-generator" target="_blank" rel="noopener">
+      <strong>Repository GitHub ↗</strong><small>Codice sorgente e segnalazioni.</small></a>
+    <p class="hint" id="menu-version"></p>
+  </dialog>
+
+  <dialog id="guide" aria-label="Guida">
+    <form method="dialog"><button class="close" aria-label="Chiudi">✕</button></form>
+    <h2>Guida</h2>
+    <h3>Creare un personaggio</h3>
+    <p>Segui gli otto passi in alto, oppure tocca <b>Casuale</b> per un personaggio completo del livello scelto in <i>Origini</i>.
+      <b>Nuovo</b> cancella quello attuale: esportalo prima se vuoi conservarlo.</p>
+    <p>L'app salva da sola sul dispositivo. Gli avvisi nel passo <i>Scheda</i> dicono cosa manca.</p>
+    <h3>Livelli e talenti</h3>
+    <p>Il livello si sceglie in <i>Origini</i>: cambiano punti attributo, gradi abilità, salute e numero di talenti.</p>
+    <p>In <i>Talenti</i> apri un albero e scegli tra <b>Elenco</b> e <b>Grafico</b>. Nel grafico i nodi pieni sono presi,
+      quelli con bordo continuo disponibili, quelli tratteggiati bloccati. Tocca un nodo per leggerlo, poi tocca la scheda
+      che compare sotto l'albero per prenderlo o toglierlo. Togliendo un talento si perdono anche quelli che ne dipendono.</p>
+    <h3>Cavalieri Radiosi</h3>
+    <p>Dal livello 2 compare <i>Cavalieri Radiosi</i>: scegli il Primo Ideale del tuo ordine. Il menu
+      <b>Ideali pronunciati</b> indica quali obiettivi hai completato; con il primo compaiono le abilità dei Flussi.</p>
+    <h3>La scheda PDF</h3>
+    <p>Nel passo <i>Scheda</i> scegli lo <b>stile fantasy</b> o la <b>scheda ufficiale</b>. Per quella ufficiale la prima volta
+      devi selezionare il PDF vuoto dal tuo dispositivo. In entrambe i campi restano modificabili.</p>
+    <h3>Copie e altri dispositivi</h3>
+    <p><b>Esporta personaggio</b> crea un file <code>.cosmere.json</code>; <b>Importa personaggio</b> lo ricarica.</p>
+    <h3>Installazione e aggiornamenti</h3>
+    <p>iPhone (Safari): Condividi → Aggiungi alla schermata Home. Android (Chrome): menu ⋮ → Installa app.</p>
+    <p>All'avvio l'app cerca aggiornamenti, li installa e si ricarica. Senza rete usa la versione salvata.</p>
+    <p class="hint">Progetto amatoriale non ufficiale. Le descrizioni sono riassunti: per le regole fa fede il manuale.</p>
+  </dialog>
+
   <script src="vendor/pdf-lib.min.js"></script>
   <script type="module" src="app.js"></script>
 </body>

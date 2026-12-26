@@ -1,4 +1,5 @@
 // Schermata di avvio: cerca una nuova versione, la installa e ricarica l'app.
+import { VERSION } from './version.js';
 const splash = () => document.getElementById('splash');
 const say = t => { document.getElementById('splash-status').textContent = t; };
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -40,7 +41,9 @@ async function update() {
 }
 
 export async function startUp() {
-  const shown = wait(900);
+  const label = VERSION === 'dev' ? 'Versione di sviluppo' : `Versione ${VERSION}`;
+  for (const id of ['splash-version', 'menu-version']) document.getElementById(id).textContent = label;
+  const shown = wait(1200);
   try {
     await update();
   } catch { /* rete assente o server irraggiungibile: si usa la versione salvata */ }

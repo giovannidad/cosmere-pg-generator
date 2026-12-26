@@ -2,7 +2,7 @@
 // scarica tutto da capo e sostituisce la cache (vedi update.js).
 const VERSION = 'dev'; // sostituita alla pubblicazione (.github/workflows/pages.yml)
 const CACHE = `cosmere-app-${VERSION}`;
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'rules.js', 'talents.js', 'pdf.js', 'epic.js', 'update.js',
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'rules.js', 'talents.js', 'pdf.js', 'epic.js', 'update.js', 'graph.js', 'version.js',
   'vendor/pdf-lib.min.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable.png',
   'icons/apple-touch-icon.png'];
 // In locale si preferisce la rete, per vedere subito le modifiche.
