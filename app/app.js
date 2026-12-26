@@ -22,6 +22,113 @@ function load() {
 }
 const save = () => localStorage.setItem(STORE, JSON.stringify(c));
 
+// ---- Le mie schede ------------------------------------------------------
+// Archivio sul dispositivo: più personaggi, ciascuno riapribile.
+const LIBRARY = 'cosmere-library';
+const CURRENT = 'cosmere-current'; // voce dell'archivio aperta ora
+let notice = '';
+
+function library() {
+  try {
+    const list = JSON.parse(localStorage.getItem(LIBRARY));
+    if (Array.isArray(list)) return list.filter(e => e?.id && e.character);
+  } catch { /* archivio illeggibile: si mostra vuoto */ }
+  return [];
+}
+const openEntry = () => library().find(e => e.id === localStorage.getItem(CURRENT));
+const unlink = () => { localStorage.removeItem(CURRENT); notice = ''; };
+// Forma canonica, per capire se ci sono modifiche non ancora salvate.
+const canon = x => JSON.stringify(R.importCharacter(R.exportData(x)));
+function isSaved() {
+  const e = openEntry();
+  try { return !!e && canon(e.character) === canon(c); } catch { return false; }
+}
+
+function saveToLibrary(copy) {
+  const list = library();
+  const old = copy ? undefined : openEntry();
+  const entry = { id: old?.id || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    saved: new Date().toISOString(), character: structuredClone(c) };
+  try {
+    localStorage.setItem(LIBRARY, JSON.stringify([entry, ...list.filter(e => e.id !== entry.id)]));
+    localStorage.setItem(CURRENT, entry.id);
+    notice = old ? 'Scheda aggiornata.' : 'Scheda salvata.';
+    navigator.storage?.persist?.(); // chiede al browser di non cancellare i dati
+  } catch { notice = 'Spazio esaurito: elimina qualche scheda o esportala su file.'; }
+}
+
+function openFromLibrary(id) {
+  const entry = library().find(e => e.id === id);
+  if (!entry) return;
+  if (!isSaved() && c.name && !confirm('Il personaggio attuale ha modifiche non salvate. Aprire comunque l\'altra scheda?')) return;
+  try { c = R.importCharacter(R.exportData(entry.character)); } catch { notice = 'Questa scheda non è leggibile.'; return; }
+  localStorage.setItem(CURRENT, id);
+  notice = '';
+  openGroups.clear();
+  step = STEPS.length - 1;
+  $('#library').close();
+  scrollTo(0, 0);
+}
+
+function deleteFromLibrary(id) {
+  const entry = library().find(e => e.id === id);
+  if (!entry || !confirm(`Eliminare la scheda di ${entry.character.name || 'Senza nome'}?`)) return;
+  localStorage.setItem(LIBRARY, JSON.stringify(library().filter(e => e.id !== id)));
+  if (localStorage.getItem(CURRENT) === id) unlink();
+}
+
+const saveButtons = () => `<div class="actions">
+  <button type="button" class="btn" data-action="libSave">${openEntry() ? 'Salva le modifiche' : 'Salva la scheda'}</button>
+  ${openEntry() ? '<button type="button" class="btn ghost" data-action="libCopy">Salva come copia</button>' : ''}</div>
+  <p class="ok" role="status">${notice || (isSaved() ? 'Questa scheda è salvata.' : '')}</p>`;
+
+function renderLibrary() {
+  const current = localStorage.getItem(CURRENT);
+  $('#library-body').innerHTML = `${saveButtons()}${library().map(e => {
+    const x = e.character;
+    return `<div class="card saved${e.id === current ? ' on' : ''}">
+      ${/^data:image\/jpeg;/.test(x.portrait) ? portraitImg(x.portrait, 'portrait thumb') : ''}
+      <strong>${esc(x.name) || 'Senza nome'}</strong>
+      <small>${D.PATHS[x.path]?.name || ''} · Livello ${Number(x.level) || 1} · ${new Date(e.saved).toLocaleDateString('it-IT')}</small>
+      <div class="actions"><button type="button" class="btn" data-action="libOpen" data-value="${esc(e.id)}">Apri</button>
+      <button type="button" class="btn ghost" data-action="libDelete" data-value="${esc(e.id)}">Elimina</button></div></div>`;
+  }).join('') || '<p class="hint">Nessuna scheda salvata.</p>'}`;
+}
+
+// ---- Ritratto -----------------------------------------------------------
+// L'immagine è ritagliata 4:5 e ridotta, per stare nel salvataggio e nel PDF.
+async function loadPortrait(input) {
+  const [file] = input.files;
+  input.value = '';
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: 400, height: 500 });
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, 400, 500);
+    const k = Math.max(400 / img.naturalWidth, 500 / img.naturalHeight);
+    const w = img.naturalWidth * k, h = img.naturalHeight * k;
+    ctx.drawImage(img, (400 - w) / 2, (500 - h) / 4, w, h); // taglio più in basso: il viso resta
+    c.portrait = canvas.toDataURL('image/jpeg', .85);
+    notice = '';
+    render();
+  } catch {
+    $('.portrait-status').textContent = 'Non riesco a leggere questa immagine: prova con un JPEG o un PNG.';
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+const portraitImg = (src, cls = 'portrait') => (src ? `<img class="${cls}" src="${esc(src)}" alt="Ritratto">` : '');
+
+const portraitField = () => `<div class="portrait-field">${portraitImg(c.portrait) || '<div class="portrait empty">Nessun ritratto</div>'}
+  <div><div class="actions"><label class="btn ghost file">${c.portrait ? 'Cambia ritratto' : 'Carica ritratto'}<input type="file" accept="image/*" data-portrait></label>
+  ${c.portrait ? '<button type="button" class="btn ghost" data-action="noPortrait">Rimuovi</button>' : ''}</div>
+  <p class="hint">Comparirà sul retro della scheda, nel riquadro Aspetto.</p><p class="portrait-status warn" role="status"></p></div></div>`;
+
 // ---- Componenti ---------------------------------------------------------
 const field = (label, key, value, area = false) => `<label class="field"><span>${label}</span>${area
   ? `<textarea data-text="${key}" rows="3">${esc(value)}</textarea>`
@@ -127,6 +234,7 @@ const views = [
     ${suggest('Ostacolo', 'obstacle', c.obstacle, D.OBSTACLES)}
     ${suggest('Obiettivo 1', 'goals.0', c.goals[0], D.GOALS)}
     ${suggest('Obiettivo 2 (facoltativo)', 'goals.1', c.goals[1], D.GOALS)}
+    ${portraitField()}
     ${field('Aspetto', 'appearance', c.appearance, true)}
     ${field('Connessioni', 'connections', c.connections, true)}
     ${field('Note', 'notes', c.notes, true)}`,
@@ -134,12 +242,16 @@ const views = [
   () => {
     const d = R.derived(c);
     const w = R.warnings(c);
-    return `<h2>${esc(c.name) || 'Senza nome'}</h2>
+    return `${portraitImg(c.portrait)}<h2>${esc(c.name) || 'Senza nome'}</h2>
       <p>${D.ANCESTRIES[c.ancestry].name} · ${D.PATHS[c.path].name}${d.order ? ` · ${T.ORDERS[d.order][0]}` : ''} · Livello ${c.level}</p>
       ${w.length ? `<ul class="warnings">${w.map(x => `<li>${x}</li>`).join('')}</ul>` : '<p class="ok">Personaggio completo.</p>'}
       ${stats(d)}
       <p><b>Talenti:</b> ${R.talents(c).map(t => t.name).join(', ')}</p>
       <p><b>Competenze:</b> ${R.expertiseSources(c).map(esc).join(', ') || '—'}</p>
+      <h3>Le mie schede</h3>
+      <p class="hint">Salva la scheda nell'app per riaprirla più tardi.</p>
+      ${saveButtons()}
+      <button type="button" class="btn ghost" data-open="library">Apri le mie schede</button>
       <h3>Tipo di scheda</h3>
       <div class="grid">
         ${card('sheet', 'epic', sheetStyle() === 'epic', 'Stile fantasy', '', 'Grafica originale, con colore e sigillo dell\'ordine o del cammino.')}
@@ -273,6 +385,7 @@ function render() {
   for (const el of document.querySelectorAll('.tree')) el.scrollLeft = scrolled.get(el.dataset.tree) || 0;
   $('#prev').disabled = step === 0;
   $('#next').disabled = step === STEPS.length - 1;
+  renderLibrary();
   $('#tabs [aria-current]').scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 
@@ -338,6 +451,7 @@ async function importCharacter(input) {
     const loaded = R.importCharacter(JSON.parse(await file.text()));
     if (c.name && !confirm(`Sostituire il personaggio attuale con ${loaded.name || 'quello importato'}?`)) return;
     c = loaded;
+    unlink();
     openGroups.clear();
     step = STEPS.length - 1;
     render();
@@ -367,6 +481,11 @@ const actions = {
   talent: v => toggleTalent(v),
   form: v => { c.form = v; },
   sheet: v => { localStorage.setItem('cosmere-sheet', v); },
+  libSave: () => saveToLibrary(false),
+  libCopy: () => saveToLibrary(true),
+  libOpen: v => openFromLibrary(v),
+  libDelete: v => deleteFromLibrary(v),
+  noPortrait: () => { c.portrait = ''; },
   treeView: v => { localStorage.setItem('cosmere-tree-view', v); },
   // Primo tocco: apre i dettagli. Secondo tocco sullo stesso riquadro: conferma.
   node: v => {
@@ -390,6 +509,7 @@ document.addEventListener('click', e => {
   if (action === 'export') return exportCharacter();
   // Aprendo un nodo può chiudersi un riquadro più in alto: il nodo deve restare sotto il dito.
   const top = action === 'node' ? el.getBoundingClientRect().top : null;
+  if (!action.startsWith('lib')) notice = '';
   actions[action](value, el);
   render();
   if (top !== null) {
@@ -407,11 +527,12 @@ document.addEventListener('toggle', e => {
 }, true);
 
 document.addEventListener('input', e => {
-  if (e.target.dataset.text) { setPath(e.target.dataset.text, e.target.value); save(); }
+  if (e.target.dataset.text) { notice = ''; setPath(e.target.dataset.text, e.target.value); save(); }
 });
 
 document.addEventListener('change', async e => {
   const el = e.target;
+  if ('portrait' in el.dataset) return el.files[0] && loadPortrait(el);
   if ('import' in el.dataset) return el.files[0] && importCharacter(el);
   if (el.dataset.set) setPath(el.dataset.set, el.value);
   else if (el.dataset.check) c[el.dataset.check] = el.checked;
@@ -424,29 +545,32 @@ document.addEventListener('change', async e => {
 });
 
 // Menu e guida.
-for (const el of document.querySelectorAll('[data-open]')) {
-  el.addEventListener('click', () => {
-    el.closest('dialog')?.close();
-    const dialog = document.getElementById(el.dataset.open);
-    dialog.showModal();
-    dialog.scrollTop = 0;
-  });
-}
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-open]');
+  if (!el) return;
+  el.closest('dialog')?.close();
+  if (el.dataset.open === 'library') { notice = ''; renderLibrary(); }
+  const dialog = document.getElementById(el.dataset.open);
+  dialog.showModal();
+  dialog.scrollTop = 0;
+});
 // Un tocco fuori dalla finestra la chiude.
 for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', e => { if (e.target === d) d.close(); });
 
 $('#prev').addEventListener('click', () => { step--; scrollTo(0, 0); render(); });
 $('#next').addEventListener('click', () => { step++; scrollTo(0, 0); render(); });
 $('#random').addEventListener('click', () => {
-  if (c.name && !confirm('Sostituire il personaggio attuale con uno casuale?')) return;
+  if (!isSaved() && c.name && !confirm('Sostituire il personaggio attuale con uno casuale?')) return;
   c = R.randomCharacter(c);
+  unlink();
   openGroups.clear();
   step = STEPS.length - 1;
   render();
 });
 $('#reset').addEventListener('click', () => {
-  if (!confirm('Cancellare il personaggio attuale e ricominciare?')) return;
+  if (!isSaved() && !confirm('Cancellare il personaggio attuale e ricominciare?')) return;
   c = R.newCharacter();
+  unlink();
   openGroups.clear();
   step = 0;
   render();

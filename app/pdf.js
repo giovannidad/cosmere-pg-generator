@@ -181,7 +181,15 @@ export async function buildSheet(templateBytes, c, PDFLib = globalThis.PDFLib) {
   ].filter(Boolean).join('\n\n');
   text('equipaggiamento', gear, [[p2, 217, 212, 178, 278]], { size: 8, multi: true });
   text('marchi', c.marks === null ? '' : R.marksLeft(c), [[p2, 262, 498, 126, 17]], { size: 11 });
-  text('aspetto', c.appearance, [[p2, 17, 212, 178, 204]], { size: 9, multi: true });
+  // Ritratto in cima al riquadro Aspetto; il testo scende sotto.
+  if (c.portrait) {
+    const img = await doc.embedJpg(c.portrait);
+    const { width, height } = img.scaleToFit(102, 128);
+    p2.drawImage(img, { x: 17 + (178 - width) / 2, y: p2.getHeight() - 210 - height, width, height });
+    text('aspetto', c.appearance, [[p2, 17, 341, 178, 75]], { size: 8, multi: true });
+  } else {
+    text('aspetto', c.appearance, [[p2, 17, 212, 178, 204]], { size: 9, multi: true });
+  }
   text('scopo', c.purpose, [[p2, 417, 212, 178, 35]], { size: 9, multi: true });
   text('ostacolo', c.obstacle, [[p2, 417, 261, 178, 35]], { size: 9, multi: true });
   for (let i = 0; i < 9; i++) {

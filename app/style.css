@@ -123,3 +123,11 @@ dialog .card { display: block; width: 100%; margin: 8px 0; text-decoration: none
 .toast { position: fixed; left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 2; max-width: 520px; margin: 0 auto;
   padding: 10px 14px; border-radius: 12px; background: var(--bar); color: #fff; text-align: center; font-weight: 600;
   border: 1px solid #a8813a; box-shadow: 0 4px 18px #0006; pointer-events: none; }
+.card.saved { margin: 8px 0; }
+.card.saved .actions { margin-top: 8px; }
+.portrait { display: block; width: 112px; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 10px; border: 2px solid var(--line); }
+.portrait.empty { display: flex; align-items: center; justify-content: center; text-align: center; color: var(--muted); font-size: .85rem; border-style: dashed; }
+.portrait-field { display: flex; gap: 14px; align-items: flex-start; margin: 12px 0; }
+.portrait-field .actions { margin-top: 0; }
+.portrait.thumb { float: right; width: 52px; margin-left: 8px; }
+.card.saved .actions { clear: both; }

@@ -18,7 +18,7 @@ export function newCharacter() {
     ranks: {}, extraExp: [], erudSkills: [], erudExp: '', erudExp2: '',
     picks: [], ideals: 0, talentChoices: {}, form: 'dull', applyForm: true,
     kit: 'military', kitWeapons: [], worn: '', marks: null, bought: [], extraGear: '', litExp: '',
-    purpose: '', obstacle: '', goals: ['', ''], appearance: '', notes: '', connections: '',
+    purpose: '', obstacle: '', goals: ['', ''], appearance: '', portrait: '', notes: '', connections: '',
   };
 }
 
@@ -50,6 +50,9 @@ export function importCharacter(data) {
   const c = newCharacter();
   for (const k of ['name', 'player', 'erudExp', 'erudExp2', 'extraGear', 'litExp', 'purpose', 'obstacle', 'appearance', 'notes', 'connections']) c[k] = str(m[k]);
   c.level = num(m.level) || 1;
+  // Il ritratto è accettato solo come JPEG incorporato, mai come indirizzo esterno.
+  c.portrait = typeof m.portrait === 'string' && m.portrait.length <= 300000
+    && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(m.portrait) ? m.portrait : '';
   c.ancestry = known(D.ANCESTRIES, m.ancestry, c.ancestry);
   c.path = known(D.PATHS, m.path, c.path);
   c.kit = known(kitById, m.kit, c.kit);

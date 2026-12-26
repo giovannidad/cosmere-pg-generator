@@ -50,10 +50,18 @@
   <dialog id="menu" aria-label="Menu">
     <form method="dialog"><button class="close" aria-label="Chiudi">✕</button></form>
     <h2>Menu</h2>
+    <button type="button" class="card" data-open="library"><strong>Le mie schede</strong><small>Salva e riapri i personaggi.</small></button>
     <button type="button" class="card" data-open="guide"><strong>Guida</strong><small>Come si usa l'app.</small></button>
     <a class="card" href="https://github.com/giovannidad/cosmere-pg-generator" target="_blank" rel="noopener">
       <strong>Repository GitHub ↗</strong><small>Codice sorgente e segnalazioni.</small></a>
     <p class="hint" id="menu-version"></p>
+  </dialog>
+
+  <dialog id="library" aria-label="Le mie schede">
+    <form method="dialog"><button class="close" aria-label="Chiudi">✕</button></form>
+    <h2>Le mie schede</h2>
+    <p class="hint">Restano su questo dispositivo. Per una copia di riserva usa <b>Esporta personaggio</b> nel passo Scheda.</p>
+    <div id="library-body"></div>
   </dialog>
 
   <dialog id="guide" aria-label="Guida">
@@ -75,6 +83,11 @@
     <h3>La scheda PDF</h3>
     <p>Nel passo <i>Scheda</i> scegli lo <b>stile fantasy</b> o la <b>scheda ufficiale</b>. Per quella ufficiale la prima volta
       devi selezionare il PDF vuoto dal tuo dispositivo. In entrambe i campi restano modificabili.</p>
+    <h3>Ritratto</h3>
+    <p>Nel passo <i>Storia</i> tocca <b>Carica ritratto</b>: l'immagine viene ritagliata in verticale e stampata sul retro della scheda.</p>
+    <h3>Le mie schede</h3>
+    <p><b>Salva la scheda</b> (nel passo <i>Scheda</i> o dal menu) conserva il personaggio nell'app; da <b>Le mie schede</b>
+      lo riapri. Dopo aver modificato una scheda aperta, tocca <b>Salva le modifiche</b>.</p>
     <h3>Copie e altri dispositivi</h3>
     <p><b>Esporta personaggio</b> crea un file <code>.cosmere.json</code>; <b>Importa personaggio</b> lo ricarica.</p>
     <h3>Installazione e aggiornamenti</h3>
