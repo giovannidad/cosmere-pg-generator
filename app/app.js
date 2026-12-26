@@ -5,7 +5,7 @@ import { startUp } from './update.js';
 import { buildSheet } from './pdf.js';
 
 const STORE = 'cosmere-character';
-const STEPS = ['Origini', 'Cammino', 'Attributi', 'Abilità', 'Talenti', 'Equipaggio', 'Storia', 'Scheda'];
+const STEPS = ['Origini', 'Cammino', 'Attributi', 'Abilità', 'Talenti', 'Equipaggiamento', 'Storia', 'Scheda'];
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
