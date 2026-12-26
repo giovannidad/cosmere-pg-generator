@@ -174,7 +174,18 @@ function treeGraph(groupId, section, index, state) {
         style="left:${n.x}px;top:${n.y}px;width:${NODE.w}px;height:${NODE.h}px" aria-label="${T.TALENTS[n.id].name}, ${names[s]}">
         <span>${T.TALENTS[n.id].name.replace(/ \(.*\)$/, '')}</span></button>`;
     }).join('')}</div></div>
-    ${nodes.some(n => n.id === open) ? talentCard(open, state) : ''}`;
+    ${nodes.some(n => n.id === open) ? talentCard(open, state, true) + nodeHint(open, state) : ''}`;
+}
+
+// Avviso fisso in basso: la scheda sotto l'albero può essere fuori dallo schermo.
+function nodeHint(id, state) {
+  const name = T.TALENTS[id].name;
+  const owned = state.have.has(id) || state.unassigned.includes(id);
+  const why = owned ? '' : R.blocker(c, id, state);
+  const text = state.fixed.includes(id) ? `${name}: lo hai già in automatico`
+    : why ? `${name} è bloccato: richiede ${why}`
+    : `${owned ? '✓ Preso. ' : ''}Tocca di nuovo «${name}» per ${owned ? 'toglierlo' : 'prenderlo'}`;
+  return `<p class="toast" role="status">${text}</p>`;
 }
 
 const viewSwitch = () => `<div class="switch" role="group" aria-label="Come vedere gli alberi">${[['list', 'Elenco'], ['graph', 'Grafico']].map(([id, label]) =>
@@ -193,7 +204,8 @@ const transfer = canExport => `<h3>Salva o carica un personaggio</h3>
   <label class="btn ghost file">Importa personaggio<input type="file" accept=".json,application/json" data-import></label></div>
   <p class="import-status warn" role="status"></p>`;
 
-function talentCard(id, state) {
+// cta: nella vista grafica dice a parole cosa fa il tocco.
+function talentCard(id, state, cta = false) {
   const t = T.TALENTS[id];
   const owned = state.have.has(id);
   const invalid = state.unassigned.includes(id);
@@ -204,11 +216,12 @@ function talentCard(id, state) {
     aria-pressed="${owned}"${fixed || why ? ' disabled' : ''}>
     <strong>${t.name}</strong> <em>${t.en}</em>
     <small>${t.desc}</small>
-    ${slot ? `<small class="ok">Livello ${slot.level}${slot.type === 'ancestry' ? ' · stirpe' : ''} — tocca per togliere</small>` : ''}
+    ${slot ? `<small class="ok">Livello ${slot.level}${slot.type === 'ancestry' ? ' · stirpe' : ''}${cta ? '' : ' — tocca per togliere'}</small>` : ''}
     ${fixed ? '<small class="ok">Automatico</small>' : ''}
     ${invalid ? '<small class="warn">Non più valido — tocca per togliere</small>' : ''}
     ${why ? `<small class="warn">Richiede ${why}</small>` : ''}
-    ${t.gm ? `<small class="warn">${t.gm}: chiedi al GM</small>` : ''}</button>`;
+    ${t.gm ? `<small class="warn">${t.gm}: chiedi al GM</small>` : ''}
+    ${cta && !fixed && !why ? `<span class="cta">${owned || invalid ? 'Tocca di nuovo per toglierlo' : 'Tocca di nuovo per prenderlo'}</span>` : ''}</button>`;
 }
 
 function talentView() {
@@ -235,7 +248,7 @@ function talentView() {
       <label class="check"><input type="checkbox" data-check="applyForm"${c.applyForm ? ' checked' : ''}> Applica i bonus della forma ai valori della scheda</label>` : ''}
     <h2>Alberi dei talenti</h2>
     ${viewSwitch()}
-    ${treeView() === 'graph' ? '<p class="hint legend"><i class="on"></i> preso <i class="free"></i> disponibile <i class="locked"></i> bloccato. Tocca un nodo per i dettagli.</p>' : ''}
+    ${treeView() === 'graph' ? '<p class="hint legend"><i class="on"></i> preso <i class="free"></i> disponibile <i class="locked"></i> bloccato. <br><b>Un tocco</b> mostra i dettagli, <b>un secondo tocco</b> sullo stesso riquadro prende o toglie il talento.</p>' : ''}
     ${R.catalog(c).map(g => `<details data-group="${g.id}"${openGroups.has(g.id) ? ' open' : ''}><summary>${g.title}${g.own ? ' ★' : ''}</summary>
       ${openGroups.has(g.id) ? groupBody(g, state) : ''}
     </details>`).join('')}`;
@@ -334,6 +347,13 @@ async function importCharacter(input) {
 }
 
 // ---- Eventi -------------------------------------------------------------
+function toggleTalent(id) {
+  if (c.picks.includes(id)) return R.removePick(c, id);
+  c.picks.push(id);
+  // Scegliendo il Primo Ideale lo si considera già pronunciato: si può cambiare dal menu.
+  if (T.TALENTS[id].order) c.ideals = 1;
+}
+
 const actions = {
   step: v => { step = +v; scrollTo(0, 0); },
   ancestry: v => { c.ancestry = v; if (v === 'human') c.cultures = c.cultures.filter(x => x !== 'listener'); },
@@ -344,16 +364,18 @@ const actions = {
   attr: v => { const [id, n] = v.split(':'); c.attrs[id] += +n; },
   rank: v => { const [id, n] = v.split(':'); c.ranks[id] = (c.ranks[id] || 0) + +n; if (!c.ranks[id]) delete c.ranks[id]; },
   attrUp: v => { const [id, n] = v.split(':'); c.attrUps[id] = (c.attrUps[id] || 0) + +n; },
-  talent: v => {
-    if (c.picks.includes(v)) return R.removePick(c, v);
-    c.picks.push(v);
-    // Scegliendo il Primo Ideale lo si considera già pronunciato: si può cambiare dal menu.
-    if (T.TALENTS[v].order) c.ideals = 1;
-  },
+  talent: v => toggleTalent(v),
   form: v => { c.form = v; },
   sheet: v => { localStorage.setItem('cosmere-sheet', v); },
   treeView: v => { localStorage.setItem('cosmere-tree-view', v); },
-  node: v => { selected = selected === v ? '' : v; },
+  // Primo tocco: apre i dettagli. Secondo tocco sullo stesso riquadro: conferma.
+  node: v => {
+    if (selected !== v) { selected = v; return; }
+    const id = v.split('/')[2];
+    const state = R.assign(c);
+    if (state.fixed.includes(id)) return;
+    if (c.picks.includes(id) || !R.blocker(c, id, state)) toggleTalent(id);
+  },
   kit: v => { if (c.kit !== v) Object.assign(c, { kit: v, kitWeapons: [], marks: null, bought: [], worn: '', connections: R.kitById[v].connection || '' }); },
   roll: () => { c.marks = R.rollDice(...R.kitById[c.kit].dice); c.bought = []; },
   unbuy: v => { c.bought.splice(+v, 1); },
@@ -366,8 +388,14 @@ document.addEventListener('click', e => {
   const { action, value } = el.dataset;
   if (action === 'pdf' || action === 'share') return exportPdf(action === 'share');
   if (action === 'export') return exportCharacter();
+  // Aprendo un nodo può chiudersi un riquadro più in alto: il nodo deve restare sotto il dito.
+  const top = action === 'node' ? el.getBoundingClientRect().top : null;
   actions[action](value, el);
   render();
+  if (top !== null) {
+    const again = document.querySelector(`.node[data-value="${value}"]`);
+    if (again) scrollBy(0, again.getBoundingClientRect().top - top);
+  }
 });
 
 // I talenti di un gruppo si disegnano solo quando è aperto.
